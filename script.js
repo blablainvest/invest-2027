@@ -121,6 +121,11 @@
     donut.style.setProperty('--stock-end', `${allocation.bonds + allocation.stocks}%`);
     donut.style.setProperty('--cash-end', `${100 - allocation.gold}%`);
     donut.setAttribute('aria-label', `Учебный портфель на ${yearLabel(years)}: облигации ${allocation.bonds}%, акции ${allocation.stocks}%, денежный рынок ${allocation.cash}%, золото ${allocation.gold}%`);
+    const projection = window.InvestProjection.computeCapital({ monthlyContribution: monthlyBudget, years, allocation });
+    app.querySelector('[data-result-term]').textContent = `Через ${yearLabel(years)}`;
+    app.querySelector('[data-result-total]').textContent = money(projection.total);
+    app.querySelector('[data-result-contributed]').textContent = money(projection.contributed);
+    app.querySelector('[data-result-gain]').textContent = '+' + money(projection.gain);
   }
   app.querySelectorAll('[data-budget]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -131,6 +136,44 @@
   });
   horizonInput.addEventListener('input', renderPortfolio);
   renderPortfolio();
+  const reviewTrack = app.querySelector('[data-carousel-track]');
+  if (reviewTrack) {
+    const previousReview = app.querySelector('[data-carousel-prev]');
+    const nextReview = app.querySelector('[data-carousel-next]');
+    const reviewCount = app.querySelector('[data-carousel-count]');
+    const slides = Array.from(reviewTrack.querySelectorAll('.review-slide'));
+    const reviewMetrics = () => {
+      const gap = parseFloat(getComputedStyle(reviewTrack).columnGap) || 0;
+      const stride = slides[0].getBoundingClientRect().width + gap;
+      const visible = Math.max(1, Math.round((reviewTrack.clientWidth + gap) / stride));
+      const maximum = Math.max(0, slides.length - visible);
+      const index = Math.min(maximum, Math.max(0, Math.round(reviewTrack.scrollLeft / stride)));
+      return { stride, visible, maximum, index };
+    };
+    const updateReviewControls = () => {
+      const { visible, maximum, index } = reviewMetrics();
+      previousReview.disabled = index === 0;
+      nextReview.disabled = index === maximum;
+      reviewCount.textContent = visible > 1
+        ? `${index + 1}–${Math.min(slides.length, index + visible)} / ${slides.length}`
+        : `${index + 1} / ${slides.length}`;
+    };
+    const goToReview = (requestedIndex) => {
+      const { stride, maximum } = reviewMetrics();
+      const index = Math.max(0, Math.min(maximum, requestedIndex));
+      reviewTrack.scrollTo({ left: Math.min(index * stride, reviewTrack.scrollWidth - reviewTrack.clientWidth), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    };
+    previousReview.addEventListener('click', () => goToReview(reviewMetrics().index - 1));
+    nextReview.addEventListener('click', () => goToReview(reviewMetrics().index + 1));
+    reviewTrack.addEventListener('keydown', (event) => {
+      const { index, maximum } = reviewMetrics();
+      const targets = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: maximum };
+      if (event.key in targets) { event.preventDefault(); goToReview(targets[event.key]); }
+    });
+    reviewTrack.addEventListener('scroll', updateReviewControls, { passive: true });
+    if ('ResizeObserver' in window) new ResizeObserver(updateReviewControls).observe(reviewTrack);
+    updateReviewControls();
+  }
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if ('IntersectionObserver' in window && !reducedMotion) {
     const observer = new IntersectionObserver((entries) => {
